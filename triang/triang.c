@@ -17,20 +17,19 @@
 static void kernel_triang(int n, double table[NPDP_DIM][NPDP_DIM], double D[NPDP_DIM][NPDP_DIM]) {
 	int j, k, gap;
 
-// The initialization is split from the computation so that the computation
-// is a perfect loop nest with a single statement.
-#pragma scop
-	for (gap = 0; gap < n; gap++) {
+// Diagonals 0 and 1 (fewer than 3 vertices) cost 0. They are set before the
+// scop, so that every statement of the scop spans the same gap range (2..n-1):
+// the scop is then a single nest (the INT_MAX initialization, then the k
+// loop), which a trapezoidal tiler can tile as a whole.
+	for (gap = 0; gap < 2 && gap < n; gap++) {
 		for (j = gap; j < n; j++) { // i = j - gap
-			if (gap < 2) {
-				table[j - gap][j] = 0.0;
-			} else {
-				table[j - gap][j] = INT_MAX;
-			}
+			table[j - gap][j] = 0.0;
 		}
 	}
+#pragma scop
 	for (gap = 2; gap < n; gap++) {
-		for (j = gap; j < n; j++) {
+		for (j = gap; j < n; j++) { // i = j - gap
+			table[j - gap][j] = INT_MAX;
 			for (k = j - gap + 1; k < j; k++) {
 				table[j - gap][j] = NPDP_MIN(table[j - gap][j], table[j - gap][k] + table[k][j] + (D[j - gap][j] + D[j][k] + D[k][j - gap]));
 			}
