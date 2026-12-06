@@ -142,6 +142,7 @@ static void run(void) {
 			D[x][y] = sqrt(dx * dx + dy * dy);
 		}
 	}
+	init_triang(4, table);
 	kernel_triang(4, table, D);
 	double expected = 40.0 + 20.0 * sqrt(2.0);
 	CHECK(fabs(table[0][3] - expected) < 1e-9, "triang: square = %.12f, expected %.12f", table[0][3], expected);

@@ -15,11 +15,14 @@ The table is filled by increasing `gap = j - i`.
 ## Kernel
 
 ```c
-static void kernel_triang(int n, double table[NPDP_DIM][NPDP_DIM], double D[NPDP_DIM][NPDP_DIM]) {
-	// diagonals 0 and 1 cost 0, set outside the scop
-	for (gap = 0; gap < 2 && gap < n; gap++)
-		for (j = gap; j < n; j++)              // i = j - gap
+// diagonals 0 and 1 cost 0, set before the kernel (not timed)
+static void init_triang(int n, double table[NPDP_DIM][NPDP_DIM]) {
+	for (int gap = 0; gap < 2 && gap < n; gap++)
+		for (int j = gap; j < n; j++)          // i = j - gap
 			table[j - gap][j] = 0.0;
+}
+
+static void kernel_triang(int n, double table[NPDP_DIM][NPDP_DIM], double D[NPDP_DIM][NPDP_DIM]) {
 #pragma scop
 	for (gap = 2; gap < n; gap++)
 		for (j = gap; j < n; j++) {
@@ -38,7 +41,7 @@ static void kernel_triang(int n, double table[NPDP_DIM][NPDP_DIM], double D[NPDP
 
 ## Characteristics
 
-- **Loop nests:** 1 in the scop: a `gap`/`j` nest with the `INT_MAX` initialization, then the `k` loop. Every statement spans `gap` in `2..n-1`. Diagonals 0 and 1 are zeroed by an O(n) loop before the scop.
+- **Loop nests:** 1 in the scop: a `gap`/`j` nest with the `INT_MAX` initialization, then the `k` loop. Every statement spans `gap` in `2..n-1`. Diagonals 0 and 1 are zeroed by an O(n) loop in `init_triang`, called before the timed kernel.
 - **Cost:** O(n³) time, 2 `double` arrays of `(n+10)²` elements.
 - **Parameters:** `n`.
 - **Iteration order:** the loops iterate over diagonals (`gap`), and the access functions are skewed (`table[j-gap][...]`).
@@ -56,7 +59,7 @@ The optimal cost `table[0][n-1]`.
 ## Differences from the original
 
 - **Point initialization:** upstream never initialized the points (valgrind reported uninitialized reads).
-- **Initialization:** the original initialized `table[j-gap][j]` inside the `gap`/`j` loops, under `if (gap < 2) … else …`, with the `k` loop in the `else` branch. The zeroing of diagonals 0 and 1 is now a loop before the scop. The scop is a single nest in which every statement spans the same `gap` range: the `INT_MAX` initialization, then the `k` loop. A conditional on `gap`, or a separate initialization nest (an earlier version of this kernel), makes a polyhedral code generator emit two top-level loops, and a trapezoidal tiler tiles only one of them. Upstream generated the tiled codes in the appendix from a split form. Results are bit-identical, because the first `MIN(INT_MAX, x)` returns `x`.
+- **Initialization:** the original initialized `table[j-gap][j]` inside the `gap`/`j` loops, under `if (gap < 2) … else …`, with the `k` loop in the `else` branch. The zeroing of diagonals 0 and 1 is now a loop in `init_triang`, outside the timed kernel. The scop is a single nest in which every statement spans the same `gap` range: the `INT_MAX` initialization, then the `k` loop. A conditional on `gap`, or a separate initialization nest (an earlier version of this kernel), makes a polyhedral code generator emit two top-level loops, and a trapezoidal tiler tiles only one of them. Upstream generated the tiled codes in the appendix from a split form. Results are bit-identical, because the first `MIN(INT_MAX, x)` returns `x`.
 - **No function call:** `cost(i, j, k)` called `dist()` three times inside the scop. A 3D cost table would be too large, so the cost is written inline as three reads of the precomputed distance matrix `D`. The summation order is unchanged, so results are bit-identical.
 
 ## Validation
